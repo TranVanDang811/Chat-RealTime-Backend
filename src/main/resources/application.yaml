@@ -1,0 +1,9 @@
+spring:
+  data:
+    mongodb:
+      uri: mongodb+srv://root:root@tranvandang.og0zzwk.mongodb.net/chatapp?retryWrites=true&w=majority
+
+jwt:
+  signerKey: "194120a6c30431cd7fd4ec5ea7ecd287bdcf18b7e95deb214368d755566f02f7"
+  valid-duration: 720  #in second
+  refreshable-duration: 86400 # in seconds
