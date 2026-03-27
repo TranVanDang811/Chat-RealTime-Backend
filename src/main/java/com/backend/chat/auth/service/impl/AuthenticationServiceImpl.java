@@ -4,6 +4,7 @@ import com.backend.chat.auth.dto.*;
 import com.backend.chat.auth.entity.InvalidatedToken;
 import com.backend.chat.auth.repository.InvalidatedTokenRepository;
 import com.backend.chat.auth.service.AuthenticationService;
+import com.backend.chat.common.enums.UserStatus;
 import com.backend.chat.common.exception.AppException;
 import com.backend.chat.common.exception.ErrorCode;
 import com.backend.chat.entity.User;
@@ -26,6 +27,7 @@ import org.springframework.util.CollectionUtils;
 
 import java.text.ParseException;
 import java.time.Instant;
+import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.Date;
 import java.util.StringJoiner;
@@ -51,16 +53,6 @@ public class AuthenticationServiceImpl implements AuthenticationService {
     @Value("${jwt.refreshable-duration}")
     protected long refreshableDuration;
 
-    public IntrospectResponse introspect(IntrospectRequest request) throws JOSEException, ParseException {
-        var token = request.getToken();
-
-        try {
-            verifyToken(token, false);
-        } catch (AppException e) {
-            return IntrospectResponse.builder().valid(false).build();
-        }
-        return IntrospectResponse.builder().valid(true).build();
-    }
 
     public AuthenticationResponse authenticate(AuthenticationRequest request) {
         PasswordEncoder passwordEncoder = new BCryptPasswordEncoder(10);
@@ -71,6 +63,10 @@ public class AuthenticationServiceImpl implements AuthenticationService {
         boolean authenticated = passwordEncoder.matches(request.getPassword(), user.getPassword());
 
         if (!authenticated) throw new AppException(ErrorCode.UNAUTHENTICATED);
+
+        user.setStatus(UserStatus.ONLINE);
+        user.setLastSeen(LocalDateTime.now());
+        userRepository.save(user);
 
         var token = generateToken(user);
         var refreshToken = generateRefreshToken(user);
@@ -88,6 +84,14 @@ public class AuthenticationServiceImpl implements AuthenticationService {
             String jit = signToken.getJWTClaimsSet().getJWTID();
             Date expiryTime = signToken.getJWTClaimsSet().getExpirationTime();
 
+
+            String userId = signToken.getJWTClaimsSet().getSubject();
+            userRepository.findById(userId).ifPresent(user -> {
+                user.setStatus(UserStatus.OFFLINE);
+                user.setLastSeen(LocalDateTime.now());
+                userRepository.save(user);
+            });
+
             InvalidatedToken invalidatedToken =
                     InvalidatedToken.builder().id(jit).expiryTime(expiryTime).build();
 
@@ -97,7 +101,7 @@ public class AuthenticationServiceImpl implements AuthenticationService {
         }
     }
 
-    private SignedJWT verifyToken(String token, boolean isRefresh) throws JOSEException, ParseException {
+    public SignedJWT verifyToken(String token, boolean isRefresh) throws JOSEException, ParseException {
         JWSVerifier verifier = new MACVerifier(signerKey.getBytes());
         SignedJWT signedJWT = SignedJWT.parse(token);
 
@@ -134,10 +138,10 @@ public class AuthenticationServiceImpl implements AuthenticationService {
 
         invalidatedTokenRepository.save(invalidatedToken);
 
-        var username = signedJWT.getJWTClaimsSet().getSubject();
+        var userId = signedJWT.getJWTClaimsSet().getSubject();
 
         var user =
-                userRepository.findByUsername(username).orElseThrow(() -> new AppException(ErrorCode.UNAUTHENTICATED));
+                userRepository.findById(userId).orElseThrow(() -> new AppException(ErrorCode.UNAUTHENTICATED));
         var token = generateToken(user);
         var refreshToken = generateRefreshToken(user);
         return AuthenticationResponse.builder().token(token).refreshToken(refreshToken).authenticated(true).build();
@@ -176,7 +180,8 @@ public class AuthenticationServiceImpl implements AuthenticationService {
         Instant refreshExpiry = now.plus(refreshableDuration, ChronoUnit.SECONDS);
 
         JWTClaimsSet jwtClaimsSet = new JWTClaimsSet.Builder()
-                .subject(user.getUsername())
+                .subject(user.getId())
+                .claim("username", user.getUsername())
                 .issuer("backend.com")
                 .issueTime(Date.from(now))
                 .expirationTime(Date.from(refreshExpiry))
@@ -199,10 +204,9 @@ public class AuthenticationServiceImpl implements AuthenticationService {
 
 
     private String generateToken(User user) {
+
         JWSHeader header = new JWSHeader(JWSAlgorithm.HS512);
-
         Instant now = Instant.now();
-
 
         Instant midnight = now
                 .atZone(java.time.ZoneId.systemDefault())
@@ -212,7 +216,8 @@ public class AuthenticationServiceImpl implements AuthenticationService {
                 .toInstant();
 
         JWTClaimsSet jwtClaimsSet = new JWTClaimsSet.Builder()
-                .subject(user.getUsername())
+                .subject(user.getId())
+                .claim("username", user.getUsername())
                 .issuer("backend.com")
                 .issueTime(Date.from(now))
                 .expirationTime(Date.from(midnight))
@@ -227,7 +232,6 @@ public class AuthenticationServiceImpl implements AuthenticationService {
             jwsObject.sign(new MACSigner(signerKey.getBytes()));
             return jwsObject.serialize();
         } catch (JOSEException e) {
-            log.error("Cannot create token", e);
             throw new AppException(ErrorCode.TOKEN_GENERATION_FAILED);
         }
     }

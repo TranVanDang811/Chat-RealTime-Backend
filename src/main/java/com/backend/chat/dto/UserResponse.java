@@ -6,6 +6,7 @@ import lombok.Builder;
 import lombok.Data;
 
 import java.time.LocalDateTime;
+import java.util.Set;
 
 @Data
 @Builder
@@ -15,7 +16,7 @@ public class UserResponse {
     private String username;
     private String email;
     private String avatar;
-    private Role role;
+    private Set<String> roles;
     private UserStatus status;
     private Boolean isVerified;
     private Boolean isActive;

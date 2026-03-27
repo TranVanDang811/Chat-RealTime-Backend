@@ -14,17 +14,5 @@ public class ApiResponse<T> {
     boolean success = true;
     String message;
     T result;
-    @Builder.Default
-    @JsonFormat(shape = JsonFormat.Shape.STRING, pattern = "yyyy-MM-dd HH:mm:ss")
-    LocalDateTime timestamp = LocalDateTime.now();
 
-    // Factory method cho error
-    public static <T> ApiResponse<T> error(int code, String message) {
-        return ApiResponse.<T>builder()
-                .success(false)
-                .code(code)
-                .message(message)
-                .timestamp(LocalDateTime.now())
-                .build();
-    }
 }

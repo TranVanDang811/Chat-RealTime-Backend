@@ -23,8 +23,7 @@ import java.util.Arrays;
 public class SecurityConfig {
     //Truy cập không cần security
     private static final String[] PUBLIC_ENDPOINTS = {
-            "/users", "/auth/token", "/auth/introspect", "/auth/logout", "/auth/refresh","/users/forgot-password", "/users/reset-password","/ws/**",
-            "/chat/**"
+            "/users", "/auth/token", "/auth/introspect", "/auth/logout", "/auth/refresh","/users/forgot-password", "/users/reset-password","/ws/**"
     };
 
 
@@ -45,12 +44,17 @@ public class SecurityConfig {
         httpSecurity
                 .cors(cors -> cors.configurationSource(request -> {
                     CorsConfiguration corsConfig = new CorsConfiguration();
-                    corsConfig.addAllowedOriginPattern("*");
+                    corsConfig.addAllowedOrigin("http://localhost:5173");
+                    corsConfig.addAllowedMethod("*");
+                    corsConfig.addAllowedHeader("*");
+                    corsConfig.setAllowCredentials(true);
+                    corsConfig.addExposedHeader("Authorization");
+                    corsConfig.addExposedHeader("X-Total-Count");
                     return corsConfig;
                 }))
                 .authorizeHttpRequests(request -> {
 
-                    request.requestMatchers(HttpMethod.POST, PUBLIC_ENDPOINTS).permitAll();
+                    request.requestMatchers(PUBLIC_ENDPOINTS).permitAll();
 
 
                     if (Arrays.asList(env.getActiveProfiles()).contains("prod")) {

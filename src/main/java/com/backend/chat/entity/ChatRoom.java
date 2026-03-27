@@ -10,7 +10,9 @@ import org.springframework.data.mongodb.core.index.CompoundIndex;
 import org.springframework.data.mongodb.core.mapping.Document;
 
 import java.time.LocalDateTime;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 @Document(collection = "chat_rooms")
 @Data
@@ -23,11 +25,12 @@ public class ChatRoom {
     @Id
     private String id;
 
-    private String name;
+    private String roomId;
 
     private ChatRoomType type; // PRIVATE, GROUP
 
-    private List<String> memberIds;
+
+    private Set<String> memberIds = new HashSet<>();
 
     private String lastMessageId;
 

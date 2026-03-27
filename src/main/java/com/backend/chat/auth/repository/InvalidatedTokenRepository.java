@@ -11,5 +11,4 @@ public interface InvalidatedTokenRepository extends MongoRepository<InvalidatedT
 
     boolean existsById(String id);
 
-    long deleteAllByExpiryTimeBefore(Date now);
 }

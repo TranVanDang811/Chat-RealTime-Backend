@@ -27,7 +27,7 @@ public class MessageStatus {
 
     private String userId;
 
-    private MessageStatusType status; // SENT, DELIVERED, SEEN
+    private Boolean isSeen;
 
     private LocalDateTime updatedAt;
 }

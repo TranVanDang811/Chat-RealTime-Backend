@@ -9,11 +9,12 @@ public interface UserService {
 
     UserResponse createUser(CreateUserRequest request);
 
-    UserResponse getById(String id);
-
     List<UserResponse> getAll();
 
 //    UserResponse updateUser(String id, UpdateUserRequest request);
+    UserResponse getMyInfo();
+
+    UserResponse getUserById(String userId);
 
     void deleteUser(String id);
 }

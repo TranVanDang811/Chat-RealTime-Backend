@@ -1,6 +1,7 @@
 package com.backend.chat.controller;
 
 
+import com.backend.chat.dto.ApiResponse;
 import com.backend.chat.dto.CreateUserRequest;
 import com.backend.chat.dto.UserResponse;
 import com.backend.chat.service.UserService;
@@ -17,28 +18,36 @@ public class UserController {
     private final UserService userService;
 
     @PostMapping
-    public UserResponse createUser(@RequestBody CreateUserRequest request) {
-        return userService.createUser(request);
+    public ApiResponse<UserResponse> createUser(@RequestBody CreateUserRequest request) {
+        return ApiResponse.<UserResponse>builder()
+                .result(userService.createUser(request))
+                .build();
     }
 
     @GetMapping("/{id}")
-    public UserResponse getById(@PathVariable String id) {
-        return userService.getById(id);
+    public ApiResponse<UserResponse> getById(@PathVariable String id) {
+        return ApiResponse.<UserResponse>builder()
+                .result(userService.getUserById(id))
+                .build();
     }
 
     @GetMapping
-    public List<UserResponse> getAll() {
-        return userService.getAll();
+    public ApiResponse<List<UserResponse>> getAll() {
+        return ApiResponse.<List<UserResponse>>builder()
+                .result(userService.getAll())
+                .build();
     }
 
-//    @PutMapping("/{id}")
-//    public UserResponse updateUser(@PathVariable String id,
-//                                   @RequestBody UpdateUserRequest request) {
-//        return userService.updateUser(id, request);
-//    }
+    @GetMapping("/myInfo")
+    public ApiResponse<UserResponse> getMyInfo() {
+        return ApiResponse.<UserResponse>builder()
+                .result(userService.getMyInfo())
+                .build();
+    }
 
     @DeleteMapping("/{id}")
-    public void deleteUser(@PathVariable String id) {
+    public ApiResponse<Void> deleteUser(@PathVariable String id) {
         userService.deleteUser(id);
+        return ApiResponse.<Void>builder().build();
     }
 }
