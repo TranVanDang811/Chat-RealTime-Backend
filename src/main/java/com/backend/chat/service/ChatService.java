@@ -4,15 +4,14 @@ import com.backend.chat.dto.ChatRoomResponse;
 import com.backend.chat.dto.CreateRoomRequest;
 import com.backend.chat.dto.MessageResponse;
 import com.backend.chat.dto.SendMessageRequest;
-import com.backend.chat.entity.ChatRoom;
 
 import java.util.List;
 
 public interface ChatService {
 
-    ChatRoom createPrivateRoom(String userA, String userB);
+    ChatRoomResponse createPrivateRoom(String userA, String userB);
 
-    ChatRoom createGroup(CreateRoomRequest request, String creatorId);
+    ChatRoomResponse createGroup(CreateRoomRequest request, String creatorId);
 
     MessageResponse sendMessage(String senderId, SendMessageRequest request);
 
@@ -22,4 +21,7 @@ public interface ChatService {
 
     void markAsSeen(String roomId, String userId);
 
+    ChatRoomResponse updateRoomName(String roomId, String userId, String newName);
+
+    ChatRoomResponse addMembersToRoom(String roomId, List<String> memberIds, String requesterId);
 }

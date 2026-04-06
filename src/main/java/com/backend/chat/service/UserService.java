@@ -7,7 +7,6 @@ import java.util.List;
 
 public interface UserService {
 
-    UserResponse createUser(CreateUserRequest request);
 
     List<UserResponse> getAll();
 
@@ -17,4 +16,5 @@ public interface UserService {
     UserResponse getUserById(String userId);
 
     void deleteUser(String id);
+    UserResponse findByPhone(String phone);
 }

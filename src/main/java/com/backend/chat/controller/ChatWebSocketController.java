@@ -1,7 +1,10 @@
 package com.backend.chat.controller;
 
+import com.backend.chat.common.JwtUtil;
 import com.backend.chat.dto.MessageResponse;
 import com.backend.chat.dto.SendMessageRequest;
+import com.backend.chat.entity.ChatRoom;
+import com.backend.chat.repository.ChatRoomRepository;
 import com.backend.chat.service.ChatService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.messaging.handler.annotation.MessageMapping;
@@ -10,21 +13,44 @@ import org.springframework.messaging.simp.SimpMessageHeaderAccessor;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.stereotype.Controller;
 
-import java.security.Principal;
-
 @Controller
 @RequiredArgsConstructor
 public class ChatWebSocketController {
 
     private final SimpMessagingTemplate messagingTemplate;
     private final ChatService chatService;
+    private final ChatRoomRepository chatRoomRepository; // ✅ thêm
 
     @MessageMapping("/chat.send")
     public void sendMessage(@Payload SendMessageRequest request,
-                            Principal principal) {
+                            SimpMessageHeaderAccessor accessor) {
 
-        String username = principal.getName();
+        String userId = (String) accessor.getSessionAttributes().get("userId");
 
-        MessageResponse response = chatService.sendMessage(username, request);
+        if (userId == null) {
+            throw new RuntimeException("Unauthorized: no userId in session");
+        }
+
+        MessageResponse response = chatService.sendMessage(userId, request);
+        response.setTempId(request.getTempId());
+
+        // Broadcast cho room (người đang xem)
+        messagingTemplate.convertAndSend(
+                "/topic/room/" + request.getRoomId(),
+                response
+        );
+
+        // ✅ Broadcast notification cho các member khác
+        ChatRoom room = chatRoomRepository.findByRoomId(request.getRoomId());
+        if (room != null) {
+            room.getMemberIds().stream()
+                    .filter(memberId -> !memberId.equals(userId))
+                    .forEach(memberId -> {
+                        messagingTemplate.convertAndSend(
+                                "/topic/user/" + memberId + "/notifications",
+                                response
+                        );
+                    });
+        }
     }
 }

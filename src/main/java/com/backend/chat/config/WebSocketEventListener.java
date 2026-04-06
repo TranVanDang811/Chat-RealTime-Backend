@@ -14,6 +14,8 @@ import org.springframework.web.socket.messaging.SessionConnectEvent;
 import org.springframework.web.socket.messaging.SessionDisconnectEvent;
 
 import java.time.LocalDateTime;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 @Slf4j
 @Component
@@ -22,7 +24,7 @@ public class WebSocketEventListener {
 
     private final UserRepository userRepository;
     private final SimpMessagingTemplate messagingTemplate;
-
+    private final Map<String, Integer> userSessions = new ConcurrentHashMap<>();
     // ================= CONNECT =================
     @EventListener
     public void handleWebSocketConnectListener(SessionConnectEvent event) {
@@ -35,20 +37,12 @@ public class WebSocketEventListener {
         String userId = (String) accessor.getSessionAttributes().get("userId");
         if (userId == null) return;
 
-        userRepository.findById(userId).ifPresent(user -> {
+        userSessions.merge(userId, 1, Integer::sum);
 
-            user.setStatus(UserStatus.ONLINE);
-            user.setLastSeen(LocalDateTime.now());
-            userRepository.save(user);
-
-            messagingTemplate.convertAndSend(
-                    "/topic/presence",
-                    UserPresence.builder()
-                            .userId(userId)
-                            .status(UserStatus.ONLINE)
-                            .build()
-            );
-        });
+        // chỉ ONLINE khi là connection đầu tiên
+        if (userSessions.get(userId) == 1) {
+            updateUserStatus(userId, UserStatus.ONLINE);
+        }
     }
 
     // ================= DISCONNECT =================
@@ -63,9 +57,19 @@ public class WebSocketEventListener {
         String userId = (String) accessor.getSessionAttributes().get("userId");
         if (userId == null) return;
 
+        userSessions.computeIfPresent(userId, (id, count) -> count - 1);
+
+        if (userSessions.getOrDefault(userId, 0) <= 0) {
+            userSessions.remove(userId);
+            updateUserStatus(userId, UserStatus.OFFLINE);
+        }
+    }
+
+    private void updateUserStatus(String userId, UserStatus status) {
+
         userRepository.findById(userId).ifPresent(user -> {
 
-            user.setStatus(UserStatus.OFFLINE);
+            user.setStatus(status);
             user.setLastSeen(LocalDateTime.now());
             userRepository.save(user);
 
@@ -73,7 +77,7 @@ public class WebSocketEventListener {
                     "/topic/presence",
                     UserPresence.builder()
                             .userId(userId)
-                            .status(UserStatus.OFFLINE)
+                            .status(status)
                             .build()
             );
         });

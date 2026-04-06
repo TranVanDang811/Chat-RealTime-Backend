@@ -20,12 +20,15 @@ import java.util.Set;
 @NoArgsConstructor
 @AllArgsConstructor
 @CompoundIndex(name = "member_idx", def = "{'memberIds': 1}")
+@CompoundIndex(name = "member_type_idx", def = "{'memberIds': 1, 'type': 1}")
 public class ChatRoom {
 
     @Id
     private String id;
 
     private String roomId;
+
+    private String roomName;
 
     private ChatRoomType type; // PRIVATE, GROUP
 

@@ -7,5 +7,5 @@ public class SendMessageRequest {
     private String roomId;
     private String content;
     private String type;
-    private String replyToMessageId;
+    private String tempId;
 }

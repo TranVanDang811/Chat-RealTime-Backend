@@ -8,5 +8,6 @@ import java.util.Set;
 @Data
 public class CreateRoomRequest {
     private String roomId;
+    private String roomName;
     private Set<String> memberIds;
 }

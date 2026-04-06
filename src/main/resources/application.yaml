@@ -2,8 +2,13 @@ spring:
   data:
     mongodb:
       uri: mongodb+srv://root:root@tranvandang.og0zzwk.mongodb.net/chatapp?retryWrites=true&w=majority
-
+  web:
+    resources:
+      add-mappings: false
 jwt:
-  signerKey: "194120a6c30431cd7fd4ec5ea7ecd287bdcf18b7e95deb214368d755566f02f7"
-  valid-duration: 720  #in second
-  refreshable-duration: 86400 # in seconds
+    signerKey: "b936cee86c9f87aa5d3c6f2e84cb5a4239a5fe50480a6ec66b70ab5b1f4ac6730c6c515421b327ec1d69402e53dfb49ad7381eb067b338fd7b0cb22247225d47"
+    valid-duration: 720  #in second
+    refreshable-duration: 86400 # in seconds
+
+gemini:
+  api-key: "AIzaSyCJ791sTnay_Ia7DklGftZzDszCAJrVDmg"

@@ -52,6 +52,8 @@ public class ApplicationInitConfig {
                         .username(ADMIN_USER_NAME)
                         .password(passwordEncoder.encode(ADMIN_PASSWORD))
                         .roles(Set.of("ADMIN", "USER"))
+                        .isActive(true)
+                        .isVerified(true)
                         .build();
 
                 userRepository.save(user);

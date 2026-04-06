@@ -1,7 +1,7 @@
 package com.backend.chat.entity;
 
 
-import com.backend.chat.common.enums.Role;
+
 import com.backend.chat.common.enums.UserStatus;
 import lombok.*;
 import lombok.experimental.FieldDefaults;
@@ -20,27 +20,29 @@ import java.util.Set;
 public class User {
 
     @Id
-    private String id;
+    String id;
 
-    private String username;
+    String username;
 
-    private String email;
+    String email;
 
-    private String password;
+    String phoneNumber;
+
+    String password;
 
     Set<String> roles;
 
-    private String avatar;
+    String avatar;
 
-    private UserStatus status; // ONLINE, OFFLINE
+    UserStatus status; // ONLINE, OFFLINE
 
-    private Boolean isVerified;
+    Boolean isVerified;
 
-    private Boolean isActive;
+    Boolean isActive;
 
-    private LocalDateTime lastSeen;
+    LocalDateTime lastSeen;
 
-    private LocalDateTime createdAt;
+    LocalDateTime createdAt;
 
-    private LocalDateTime updatedAt;
+    LocalDateTime updatedAt;
 }

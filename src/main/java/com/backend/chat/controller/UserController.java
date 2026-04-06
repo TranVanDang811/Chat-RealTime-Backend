@@ -17,14 +17,15 @@ public class UserController {
 
     private final UserService userService;
 
-    @PostMapping
-    public ApiResponse<UserResponse> createUser(@RequestBody CreateUserRequest request) {
+    @GetMapping("/myInfo")
+    public ApiResponse<UserResponse> getMyInfo() {
         return ApiResponse.<UserResponse>builder()
-                .result(userService.createUser(request))
+                .result(userService.getMyInfo())
                 .build();
     }
 
-    @GetMapping("/{id}")
+
+    @GetMapping("/id/{id}")
     public ApiResponse<UserResponse> getById(@PathVariable String id) {
         return ApiResponse.<UserResponse>builder()
                 .result(userService.getUserById(id))
@@ -38,16 +39,17 @@ public class UserController {
                 .build();
     }
 
-    @GetMapping("/myInfo")
-    public ApiResponse<UserResponse> getMyInfo() {
-        return ApiResponse.<UserResponse>builder()
-                .result(userService.getMyInfo())
-                .build();
-    }
 
     @DeleteMapping("/{id}")
     public ApiResponse<Void> deleteUser(@PathVariable String id) {
         userService.deleteUser(id);
         return ApiResponse.<Void>builder().build();
+    }
+
+    @GetMapping("/phone/{phone}")
+    public ApiResponse<UserResponse> findByPhone(@PathVariable String phone) {
+        return ApiResponse.<UserResponse>builder()
+                .result(userService.findByPhone(phone))
+                .build();
     }
 }

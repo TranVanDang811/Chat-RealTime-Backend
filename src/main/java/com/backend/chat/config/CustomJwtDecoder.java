@@ -17,7 +17,7 @@ import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.oauth2.jwt.JwtException;
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 import org.springframework.stereotype.Component;
-
+import java.nio.charset.StandardCharsets;
 import javax.crypto.spec.SecretKeySpec;
 import java.text.ParseException;
 import java.util.Date;
@@ -25,62 +25,26 @@ import java.util.Date;
 @Component
 public class CustomJwtDecoder implements JwtDecoder {
 
-
     @Value("${jwt.signerKey}")
-    private String signerKey;
+    private String secretKey;
 
-
-    @Autowired
-    private AuthenticationService authenticationService;
-
-
-    private NimbusJwtDecoder nimbusJwtDecoder = null;
-
-
-    private static final Logger logger = LoggerFactory.getLogger(CustomJwtDecoder.class);
-
-
-    @Override
-    public Jwt decode(String token) throws JwtException {
-        try {
-
-            SignedJWT signedJWT = SignedJWT.parse(token);
-
-            JWSVerifier verifier = new MACVerifier(signerKey.getBytes());
-
-            if (!signedJWT.verify(verifier)) {
-                throw new JwtException("Invalid signature");
-            }
-
-            Date expiryTime = signedJWT.getJWTClaimsSet().getExpirationTime();
-            if (expiryTime.before(new Date())) {
-                throw new JwtException("Token expired");
-            }
-
-
-            String jit = signedJWT.getJWTClaimsSet().getJWTID();
-            if (authenticationService.isTokenInvalidated(jit)) {
-                throw new JwtException("Token invalidated");
-            }
-
-            return nimbusJwtDecoder.decode(token);
-
-        } catch (Exception e) {
-            throw new JwtException("Invalid token", e);
-        }
-    }
+    private NimbusJwtDecoder jwtDecoder;
 
     @PostConstruct
     public void init() {
-        if (signerKey == null || signerKey.isBlank()) {
-            throw new IllegalStateException("JWT signerKey is missing or empty");
-        }
-        SecretKeySpec secretKeySpec = new SecretKeySpec(signerKey.getBytes(), "HmacSHA512");
-        nimbusJwtDecoder = NimbusJwtDecoder.withSecretKey(secretKeySpec)
+        SecretKeySpec keySpec = new SecretKeySpec(
+                secretKey.getBytes(StandardCharsets.UTF_8),
+                "HmacSHA512" // ✅ khớp với algorithm trong token
+        );
+
+        this.jwtDecoder = NimbusJwtDecoder
+                .withSecretKey(keySpec)
                 .macAlgorithm(MacAlgorithm.HS512)
                 .build();
     }
 
-
-
+    @Override
+    public Jwt decode(String token) throws JwtException {
+        return jwtDecoder.decode(token);
+    }
 }

@@ -7,7 +7,9 @@ import com.backend.chat.auth.service.AuthenticationService;
 import com.backend.chat.common.enums.UserStatus;
 import com.backend.chat.common.exception.AppException;
 import com.backend.chat.common.exception.ErrorCode;
+import com.backend.chat.entity.Role;
 import com.backend.chat.entity.User;
+import com.backend.chat.repository.RoleRepository;
 import com.backend.chat.repository.UserRepository;
 import com.nimbusds.jose.*;
 import com.nimbusds.jose.crypto.MACSigner;
@@ -30,6 +32,7 @@ import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.Date;
+import java.util.Set;
 import java.util.StringJoiner;
 import java.util.UUID;
 
@@ -40,7 +43,7 @@ import java.util.UUID;
 public class AuthenticationServiceImpl implements AuthenticationService {
     UserRepository userRepository;
     InvalidatedTokenRepository invalidatedTokenRepository;
-
+    RoleRepository roleRepository;
     @NonFinal
     @Value("${jwt.signerKey}")
     protected String signerKey;
@@ -149,16 +152,26 @@ public class AuthenticationServiceImpl implements AuthenticationService {
 
     @Override
     public AuthenticationResponse register(RegisterRequest request) {
-
+        Role userRole = roleRepository.findByName("USER")
+                .orElseThrow(() -> new RuntimeException("Role USER not found"));
         if (userRepository.findByUsername(request.getUsername()).isPresent()) {
-            throw new AppException(ErrorCode.USER_NOT_FOUND);
+            throw new AppException(ErrorCode.USER_ALREADY_EXISTS);
         }
 
         PasswordEncoder passwordEncoder = new BCryptPasswordEncoder(10);
 
         User user = User.builder()
                 .username(request.getUsername())
+                .email(request.getEmail())
+                .phoneNumber(request.getPhoneNumber())
                 .password(passwordEncoder.encode(request.getPassword()))
+                .roles(Set.of(userRole.getName()))
+                .status(UserStatus.OFFLINE)
+                .isActive(true)
+                .isVerified(false)
+                .createdAt(LocalDateTime.now())
+                .updatedAt(LocalDateTime.now())
+                .lastSeen(LocalDateTime.now())
                 .build();
 
         userRepository.save(user);

@@ -1,14 +1,15 @@
 package com.backend.chat.service.impl;
 
 
-import com.backend.chat.common.enums.Role;
 import com.backend.chat.common.enums.UserStatus;
 import com.backend.chat.common.exception.AppException;
 import com.backend.chat.common.exception.ErrorCode;
 import com.backend.chat.common.mapper.UserMapper;
 import com.backend.chat.dto.CreateUserRequest;
 import com.backend.chat.dto.UserResponse;
+import com.backend.chat.entity.Role;
 import com.backend.chat.entity.User;
+import com.backend.chat.repository.RoleRepository;
 import com.backend.chat.repository.UserRepository;
 import com.backend.chat.service.UserService;
 import lombok.AccessLevel;
@@ -29,29 +30,16 @@ public class UserServiceImpl implements UserService {
     private final PasswordEncoder passwordEncoder;
 
     private final UserRepository userRepository;
+    private final RoleRepository roleRepository;
 
     private final UserMapper userMapper;
 
     @Override
-    public UserResponse createUser(CreateUserRequest request) {
+    public UserResponse findByPhone(String phone) {
+        User user = userRepository.findByPhoneNumber(phone)
+                .orElseThrow(() -> new RuntimeException("User not found"));
 
-        if (userRepository.existsByEmail(request.getEmail())) {
-            throw new RuntimeException("Email already exists");
-        }
-
-        User user = User.builder()
-                .username(request.getUsername())
-                .email(request.getEmail())
-                .password(passwordEncoder.encode(request.getPassword()))
-                .roles(Set.of(Role.USER.name()))
-                .status(UserStatus.OFFLINE)
-                .isActive(true)
-                .isVerified(false)
-                .createdAt(LocalDateTime.now())
-                .updatedAt(LocalDateTime.now())
-                .build();
-
-        return userMapper.toResponse(userRepository.save(user));
+        return userMapper.toResponse(user);
     }
 
     @Override
@@ -64,12 +52,13 @@ public class UserServiceImpl implements UserService {
     }
 
     @Override
-    @PostAuthorize("hasRole('ADMIN') or returnObject.username == authentication.name")
     public UserResponse getMyInfo() {
-        var context = SecurityContextHolder.getContext();
-        String name = context.getAuthentication().getName();
+        String userId = SecurityContextHolder.getContext()
+                .getAuthentication()
+                .getName(); // = sub
 
-        User user = userRepository.findByUsername(name).orElseThrow(() -> new AppException(ErrorCode.USER_NOT_FOUND));
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> new AppException(ErrorCode.USER_NOT_FOUND));
 
         return userMapper.toResponse(user);
     }

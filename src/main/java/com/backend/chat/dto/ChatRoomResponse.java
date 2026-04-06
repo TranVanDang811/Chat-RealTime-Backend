@@ -4,6 +4,7 @@ import lombok.Builder;
 import lombok.Data;
 
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Set;
 
 @Data
@@ -12,8 +13,10 @@ public class ChatRoomResponse {
 
     private String roomId;
 
-    private Set<String> memberIds;
-
+    private String roomName;
+    private String type;
+    private List<ChatMemberResponse> members;
+    private String tempId;
     private String lastMessage;
     private LocalDateTime lastMessageTime;
 

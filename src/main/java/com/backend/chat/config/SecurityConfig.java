@@ -21,11 +21,19 @@ import java.util.Arrays;
 @EnableWebSecurity
 @EnableMethodSecurity
 public class SecurityConfig {
-    //Truy cập không cần security
-    private static final String[] PUBLIC_ENDPOINTS = {
-            "/users", "/auth/token", "/auth/introspect", "/auth/logout", "/auth/refresh","/users/forgot-password", "/users/reset-password","/ws/**"
-    };
 
+    // ✅ Thêm /ws/** vào đây
+    private static final String[] PUBLIC_ENDPOINTS = {
+            "/users",
+            "/auth/token",
+            "/auth/register",
+            "/auth/introspect",
+            "/auth/logout",
+            "/auth/refresh",
+            "/users/forgot-password",
+            "/users/reset-password",
+            "/ws/**"  // ✅ cho phép WebSocket handshake đi qua
+    };
 
     private final CustomJwtDecoder customJwtDecoder;
     private final JwtAuthenticationEntryPoint jwtAuthenticationEntryPoint;
@@ -44,7 +52,7 @@ public class SecurityConfig {
         httpSecurity
                 .cors(cors -> cors.configurationSource(request -> {
                     CorsConfiguration corsConfig = new CorsConfiguration();
-                    corsConfig.addAllowedOrigin("http://localhost:5173");
+                    corsConfig.addAllowedOriginPattern("http://localhost:5173"); // ✅ dùng Pattern thay vì Origin
                     corsConfig.addAllowedMethod("*");
                     corsConfig.addAllowedHeader("*");
                     corsConfig.setAllowCredentials(true);
@@ -53,19 +61,15 @@ public class SecurityConfig {
                     return corsConfig;
                 }))
                 .authorizeHttpRequests(request -> {
-
                     request.requestMatchers(PUBLIC_ENDPOINTS).permitAll();
 
-
                     if (Arrays.asList(env.getActiveProfiles()).contains("prod")) {
-
                         request.requestMatchers(
                                 "/swagger-ui/**",
                                 "/v3/api-docs/**",
                                 "/swagger-ui.html"
                         ).hasRole("ADMIN");
                     } else {
-
                         request.requestMatchers(
                                 "/swagger-ui/**",
                                 "/v3/api-docs/**",
@@ -73,11 +77,11 @@ public class SecurityConfig {
                         ).permitAll();
                     }
 
-
                     request.anyRequest().authenticated();
                 });
 
-        httpSecurity.oauth2ResourceServer(oauth2 -> oauth2.jwt(jwtConfigurer -> jwtConfigurer
+        httpSecurity.oauth2ResourceServer(oauth2 -> oauth2
+                .jwt(jwtConfigurer -> jwtConfigurer
                         .decoder(customJwtDecoder)
                         .jwtAuthenticationConverter(jwtAuthenticationConverter()))
                 .authenticationEntryPoint(jwtAuthenticationEntryPoint));
@@ -85,7 +89,6 @@ public class SecurityConfig {
         httpSecurity.csrf(AbstractHttpConfigurer::disable);
         return httpSecurity.build();
     }
-
 
     @Bean
     JwtAuthenticationConverter jwtAuthenticationConverter() {
