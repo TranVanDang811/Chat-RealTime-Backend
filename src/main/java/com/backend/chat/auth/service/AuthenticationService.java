@@ -11,7 +11,6 @@ public interface AuthenticationService {
     AuthenticationResponse refreshToken(RefreshRequest request) throws ParseException, JOSEException;
     void logout(LogoutRequest request) throws ParseException, JOSEException;
     AuthenticationResponse register(RegisterRequest request);
-    boolean isTokenInvalidated(String jit);
     SignedJWT verifyToken(String token, boolean isRefresh)throws JOSEException, ParseException;
 }
 

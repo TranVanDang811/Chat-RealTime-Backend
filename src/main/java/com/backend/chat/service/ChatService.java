@@ -24,4 +24,8 @@ public interface ChatService {
     ChatRoomResponse updateRoomName(String roomId, String userId, String newName);
 
     ChatRoomResponse addMembersToRoom(String roomId, List<String> memberIds, String requesterId);
+
+    ChatRoomResponse updateNickname(String roomId, String requesterId, String targetUserId, String nickname);
+
+    MessageResponse recallMessage(String messageId, String userId);
 }

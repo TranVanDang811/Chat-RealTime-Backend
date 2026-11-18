@@ -40,5 +40,7 @@ public class Message {
 
     private Boolean isDeleted;
 
+    private Boolean isRecalled;
+
     private LocalDateTime createdAt;
 }

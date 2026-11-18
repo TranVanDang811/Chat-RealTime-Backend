@@ -1,9 +1,10 @@
 package com.backend.chat.service.impl;
 
 import com.backend.chat.common.enums.FriendStatus;
+import com.backend.chat.common.exception.AppException;
+import com.backend.chat.common.exception.ErrorCode;
 import com.backend.chat.common.mapper.UserMapper;
 import com.backend.chat.dto.FriendRequestResponse;
-import com.backend.chat.dto.FriendResponse;
 import com.backend.chat.entity.Friendship;
 import com.backend.chat.repository.FriendshipRepository;
 import com.backend.chat.repository.UserRepository;
@@ -16,6 +17,7 @@ import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 @Service
@@ -28,6 +30,20 @@ public class FriendshipServiceImpl implements FriendshipService {
     private final UserMapper userMapper;
     private final UserRepository userRepository;
 
+    // ================= NOTIFY HELPER =================
+    private void notifyUser(String userId, String type, Object payload) {
+        Map<String, Object> message = Map.of("type", type, "data", payload);
+        messagingTemplate.convertAndSendToUser(
+                userId,
+                "/queue/notifications",
+                message
+        );
+        messagingTemplate.convertAndSend(
+                "/topic/user/" + userId + "/notifications",
+                message
+        );
+    }
+
     // ================= SEND REQUEST =================
     @Override
     public Friendship sendRequest(String receiverId) {
@@ -35,7 +51,7 @@ public class FriendshipServiceImpl implements FriendshipService {
         String senderId = getCurrentUserId();
 
         if (senderId.equals(receiverId)) {
-            throw new RuntimeException("Cannot add yourself");
+            throw new AppException(ErrorCode.CANNOT_ADD_YOURSELF);
         }
 
         Optional<Friendship> existing =
@@ -48,21 +64,23 @@ public class FriendshipServiceImpl implements FriendshipService {
 
             Friendship f = existing.get();
 
-            // 🔥 nếu người kia đã gửi cho mình → auto accept
+            // người kia đã gửi cho mình trước → auto accept
             if (f.getReceiverId().equals(senderId)
                     && f.getStatus() == FriendStatus.PENDING) {
 
                 f.setStatus(FriendStatus.ACCEPTED);
                 f.setUpdatedAt(LocalDateTime.now());
-
                 friendshipRepository.save(f);
 
                 chatService.createPrivateRoom(f.getSenderId(), f.getReceiverId());
 
+                notifyUser(f.getSenderId(),   "FRIEND_ACCEPTED", buildFriendResponse(f, f.getSenderId()));
+                notifyUser(f.getReceiverId(), "FRIEND_ACCEPTED", buildFriendResponse(f, f.getReceiverId()));
+
                 return f;
             }
 
-            throw new RuntimeException("Friend request already exists");
+            throw new AppException(ErrorCode.FRIEND_REQUEST_ALREADY_EXISTS);
         }
 
         Friendship friendship = Friendship.builder()
@@ -74,11 +92,11 @@ public class FriendshipServiceImpl implements FriendshipService {
                 .build();
 
         Friendship saved = friendshipRepository.save(friendship);
+
         var currentUser = userRepository.findById(senderId)
-                .orElseThrow(() -> new RuntimeException("User not found"));
-        // 🔥 gửi realtime notification
-        messagingTemplate.convertAndSend(
-                "/topic/user/" + receiverId + "/friend-request",
+                .orElseThrow(() -> new AppException(ErrorCode.USER_NOT_FOUND));
+
+        notifyUser(receiverId, "FRIEND_REQUEST",
                 FriendRequestResponse.builder()
                         .id(saved.getId())
                         .user(userMapper.toResponse(currentUser))
@@ -95,30 +113,21 @@ public class FriendshipServiceImpl implements FriendshipService {
         String currentUserId = getCurrentUserId();
 
         Friendship f = friendshipRepository.findById(id)
-                .orElseThrow(() -> new RuntimeException("Not found"));
+                .orElseThrow(() -> new AppException(ErrorCode.NOT_FOUND));
 
         if (!f.getReceiverId().equals(currentUserId)) {
-            throw new RuntimeException("Not allowed");
+            throw new AppException(ErrorCode.NOT_ALLOWED);
         }
 
         f.setStatus(FriendStatus.ACCEPTED);
         f.setUpdatedAt(LocalDateTime.now());
-
         friendshipRepository.save(f);
 
-        // 🔥 tạo chat room
         chatService.createPrivateRoom(f.getSenderId(), f.getReceiverId());
 
-        // 🔥 gửi cho BOTH user
-        messagingTemplate.convertAndSend(
-                "/topic/user/" + f.getSenderId() + "/friend-accepted",
-                buildFriendResponse(f, f.getSenderId())
-        );
+        notifyUser(f.getSenderId(),   "FRIEND_ACCEPTED", buildFriendResponse(f, f.getSenderId()));
+        notifyUser(f.getReceiverId(), "FRIEND_ACCEPTED", buildFriendResponse(f, f.getReceiverId()));
 
-        messagingTemplate.convertAndSend(
-                "/topic/user/" + f.getReceiverId() + "/friend-accepted",
-                buildFriendResponse(f, f.getReceiverId())
-        );
         return f;
     }
 
@@ -129,20 +138,19 @@ public class FriendshipServiceImpl implements FriendshipService {
         String currentUserId = getCurrentUserId();
 
         Friendship f = friendshipRepository.findById(id)
-                .orElseThrow(() -> new RuntimeException("Not found"));
+                .orElseThrow(() -> new AppException(ErrorCode.NOT_FOUND));
 
         if (!f.getReceiverId().equals(currentUserId)) {
-            throw new RuntimeException("Not allowed");
+            throw new AppException(ErrorCode.NOT_ALLOWED);
         }
 
         f.setStatus(FriendStatus.REJECTED);
         f.setUpdatedAt(LocalDateTime.now());
+        friendshipRepository.save(f);
 
-        messagingTemplate.convertAndSend(
-                "/topic/user/" + f.getSenderId() + "/friend-rejected",
-                f.getId()
-        );
-        return friendshipRepository.save(f);
+        notifyUser(f.getSenderId(), "FRIEND_REJECTED", f.getId());
+
+        return f;
     }
 
     // ================= FRIEND LIST =================
@@ -169,7 +177,6 @@ public class FriendshipServiceImpl implements FriendshipService {
                 .stream()
                 .map(f -> {
                     var sender = userRepository.findById(f.getSenderId()).orElseThrow();
-
                     return FriendRequestResponse.builder()
                             .id(f.getId())
                             .user(userMapper.toResponse(sender))
@@ -188,13 +195,10 @@ public class FriendshipServiceImpl implements FriendshipService {
                 .findBySenderIdAndStatus(userId, FriendStatus.PENDING)
                 .stream()
                 .map(f -> {
-                    var receiver = userRepository
-                            .findById(f.getReceiverId())
-                            .orElseThrow();
-
+                    var receiver = userRepository.findById(f.getReceiverId()).orElseThrow();
                     return FriendRequestResponse.builder()
                             .id(f.getId())
-                            .user(userMapper.toResponse(receiver)) // 👈 đổi thành receiver
+                            .user(userMapper.toResponse(receiver))
                             .build();
                 })
                 .toList();
@@ -207,16 +211,23 @@ public class FriendshipServiceImpl implements FriendshipService {
         String currentUserId = getCurrentUserId();
 
         Friendship f = friendshipRepository.findById(id)
-                .orElseThrow(() -> new RuntimeException("Not found"));
+                .orElseThrow(() -> new AppException(ErrorCode.NOT_FOUND));
 
         if (!f.getSenderId().equals(currentUserId)
                 && !f.getReceiverId().equals(currentUserId)) {
-            throw new RuntimeException("Not allowed");
+            throw new AppException(ErrorCode.NOT_ALLOWED);
         }
 
+        String otherId = f.getSenderId().equals(currentUserId)
+                ? f.getReceiverId()
+                : f.getSenderId();
+
         friendshipRepository.deleteById(id);
+
+        notifyUser(otherId, "FRIEND_REMOVED", id);
     }
 
+    // ================= HELPERS =================
     private String getCurrentUserId() {
         return SecurityContextHolder.getContext()
                 .getAuthentication()

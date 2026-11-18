@@ -18,37 +18,50 @@ public class FriendshipController {
     private final FriendshipService friendshipService;
 
     @PostMapping("/request/{receiverId}")
-    public Friendship sendRequest(@PathVariable String receiverId) {
-        return friendshipService.sendRequest(receiverId);
+    public ApiResponse<Friendship> sendRequest(@PathVariable String receiverId) {
+        return ApiResponse.<Friendship>builder()
+                .result(friendshipService.sendRequest(receiverId))
+                .build();
     }
 
     @PutMapping("/accept/{id}")
-    public Friendship accept(@PathVariable String id) {
-        return friendshipService.acceptRequest(id);
+    public ApiResponse<Friendship> accept(@PathVariable String id) {
+        return ApiResponse.<Friendship>builder()
+                .result(friendshipService.acceptRequest(id))
+                .build();
     }
 
     @PutMapping("/reject/{id}")
-    public Friendship reject(@PathVariable String id) {
-        return friendshipService.rejectRequest(id);
+    public ApiResponse<Friendship> reject(@PathVariable String id) {
+        return ApiResponse.<Friendship>builder()
+                .result(friendshipService.rejectRequest(id))
+                .build();
     }
 
     @GetMapping
-    public List<FriendRequestResponse> getFriends() {
-        return friendshipService.getFriends();
+    public ApiResponse<List<FriendRequestResponse>> getFriends() {
+        return ApiResponse.<List<FriendRequestResponse>>builder()
+                .result(friendshipService.getFriends())
+                .build();
     }
 
     @GetMapping("/incoming")
-    public List<FriendRequestResponse> incoming() {
-        return friendshipService.getIncomingRequests();
+    public ApiResponse<List<FriendRequestResponse>> incoming() {
+        return ApiResponse.<List<FriendRequestResponse>>builder()
+                .result(friendshipService.getIncomingRequests())
+                .build();
     }
 
     @GetMapping("/outgoing")
-    public List<FriendRequestResponse> outgoing() {
-        return friendshipService.getOutgoingRequests();
+    public ApiResponse<List<FriendRequestResponse>> outgoing() {
+        return ApiResponse.<List<FriendRequestResponse>>builder()
+                .result(friendshipService.getOutgoingRequests())
+                .build();
     }
 
     @DeleteMapping("/{id}")
-    public void remove(@PathVariable String id) {
+    public ApiResponse<Void> remove(@PathVariable String id) {
         friendshipService.removeFriend(id);
+        return ApiResponse.<Void>builder().build();
     }
 }

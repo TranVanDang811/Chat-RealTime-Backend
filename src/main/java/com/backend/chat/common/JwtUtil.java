@@ -28,11 +28,18 @@ public class JwtUtil {
     }
 
     public String extractUserId(String token) {
+        return extractClaims(token).getSubject();
+    }
+
+    public String extractJwtId(String token) {
+        return extractClaims(token).getId();
+    }
+
+    public Claims extractClaims(String token) {
         return Jwts.parserBuilder()
                 .setSigningKey(getSigningKey())
                 .build()
                 .parseClaimsJws(token)
-                .getBody()
-                .getSubject();
+                .getBody();
     }
 }

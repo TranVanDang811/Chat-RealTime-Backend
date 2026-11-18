@@ -1,14 +1,36 @@
 spring:
   data:
     mongodb:
-      uri: mongodb+srv://root:root@tranvandang.og0zzwk.mongodb.net/chatapp?retryWrites=true&w=majority
+      uri: ${MONGO_URI:mongodb://localhost:27017/chatapp}
+      auto-index-creation: true
   web:
     resources:
       add-mappings: false
+  servlet:
+    multipart:
+      enabled: true
+      max-file-size: 10MB
+      max-request-size: 50MB
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      show-details: when_authorized
 jwt:
-    signerKey: "b936cee86c9f87aa5d3c6f2e84cb5a4239a5fe50480a6ec66b70ab5b1f4ac6730c6c515421b327ec1d69402e53dfb49ad7381eb067b338fd7b0cb22247225d47"
+    signerKey: ${JWT_SIGNER_KEY}
     valid-duration: 720  #in second
     refreshable-duration: 86400 # in seconds
 
 gemini:
-  api-key: "AIzaSyCJ791sTnay_Ia7DklGftZzDszCAJrVDmg"
+  api-key: ${GEMINI_API_KEY}
+
+cloudinary:
+  cloud-name: ${CLOUDINARY_CLOUD_NAME:dltv44gle}
+  api-key: ${CLOUDINARY_API_KEY:976479991354327}
+  api-secret: ${CLOUDINARY_API_SECRET:42f9GjdisTlmwiw_yzdmryccR2I}
+
+

@@ -13,13 +13,15 @@ import org.springframework.messaging.simp.SimpMessageHeaderAccessor;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.stereotype.Controller;
 
+import java.util.Map;
+
 @Controller
 @RequiredArgsConstructor
 public class ChatWebSocketController {
 
     private final SimpMessagingTemplate messagingTemplate;
     private final ChatService chatService;
-    private final ChatRoomRepository chatRoomRepository; // ✅ thêm
+    private final ChatRoomRepository chatRoomRepository;
 
     @MessageMapping("/chat.send")
     public void sendMessage(@Payload SendMessageRequest request,
@@ -40,15 +42,23 @@ public class ChatWebSocketController {
                 response
         );
 
-        // ✅ Broadcast notification cho các member khác
+
         ChatRoom room = chatRoomRepository.findByRoomId(request.getRoomId());
         if (room != null) {
             room.getMemberIds().stream()
                     .filter(memberId -> !memberId.equals(userId))
                     .forEach(memberId -> {
+                        Map<String, Object> notification = Map.of("type", "NEW_MESSAGE", "data", response);
+                        // Send to user private queue (Secure)
+                        messagingTemplate.convertAndSendToUser(
+                                memberId,
+                                "/queue/notifications",
+                                notification
+                        );
+                        // Also broadcast to topic for backward compatibility
                         messagingTemplate.convertAndSend(
                                 "/topic/user/" + memberId + "/notifications",
-                                response
+                                notification
                         );
                     });
         }

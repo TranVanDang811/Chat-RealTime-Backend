@@ -25,6 +25,7 @@ public class MessageResponse {
 
     private Boolean isMine;
     private Boolean isSeen;
+    private Boolean isRecalled;
 
     private LocalDateTime createdAt;
     private String tempId;

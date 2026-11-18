@@ -3,7 +3,7 @@ package com.backend.chat.repository;
 import com.backend.chat.entity.ChatSummary;
 import org.springframework.data.mongodb.repository.MongoRepository;
 
-import java.util.List;
+
 import java.util.Optional;
 
 public interface ChatSummaryRepository extends MongoRepository<ChatSummary, String> {
@@ -11,6 +11,6 @@ public interface ChatSummaryRepository extends MongoRepository<ChatSummary, Stri
     // Lấy summary mới nhất của room
     Optional<ChatSummary> findTopByRoomIdOrderByCreatedAtDesc(String roomId);
 
-    // Lấy tất cả summary theo room
-    List<ChatSummary> findByRoomIdOrderByCreatedAtDesc(String roomId);
+    // Xóa summary khi có tin nhắn bị thu hồi hoặc reset
+    void deleteByRoomId(String roomId);
 }

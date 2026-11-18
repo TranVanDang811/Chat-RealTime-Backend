@@ -1,7 +1,6 @@
 package com.backend.chat.repository;
 
 import com.backend.chat.entity.ChatRoom;
-import com.backend.chat.entity.User;
 import org.springframework.data.mongodb.repository.MongoRepository;
 import org.springframework.stereotype.Repository;
 

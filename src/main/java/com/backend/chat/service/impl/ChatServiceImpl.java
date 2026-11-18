@@ -2,6 +2,8 @@ package com.backend.chat.service.impl;
 
 import com.backend.chat.common.enums.ChatRoomType;
 import com.backend.chat.common.enums.MessageType;
+import com.backend.chat.common.exception.AppException;
+import com.backend.chat.common.exception.ErrorCode;
 import com.backend.chat.dto.*;
 import com.backend.chat.entity.*;
 import com.backend.chat.repository.*;
@@ -25,24 +27,25 @@ public class ChatServiceImpl implements ChatService {
     private final MessageStatusRepository messageStatusRepository;
     private final UserRepository userRepository;
     private final SimpMessagingTemplate messagingTemplate;
+    private final ChatSummaryRepository chatSummaryRepository;
     @Override
     public ChatRoomResponse addMembersToRoom(String roomId, List<String> memberIds, String requesterId) {
 
         ChatRoom room = chatRoomRepository.findByRoomId(roomId);
-        if (room == null) throw new RuntimeException("Room not found");
+        if (room == null) throw new AppException(ErrorCode.ROOM_NOT_FOUND);
 
         if (room.getType() == ChatRoomType.PRIVATE)
-            throw new RuntimeException("Cannot add members to private chat");
+            throw new AppException(ErrorCode.CANNOT_ADD_MEMBER_TO_PRIVATE_ROOM);
 
         if (!room.getMemberIds().contains(requesterId))
-            throw new RuntimeException("Not in room");
+            throw new  AppException(ErrorCode.NOT_IN_ROOM);
 
         // Chỉ thêm người chưa có trong nhóm
         List<String> toAdd = memberIds.stream()
                 .filter(id -> !room.getMemberIds().contains(id))
                 .toList();
 
-        if (toAdd.isEmpty()) throw new RuntimeException("All users already in room");
+        if (toAdd.isEmpty()) throw new AppException(ErrorCode.ALL_USERS_ALREADY_IN_ROOM);
 
         room.getMemberIds().addAll(toAdd);
         ChatRoom saved = chatRoomRepository.save(room);
@@ -54,23 +57,19 @@ public class ChatServiceImpl implements ChatService {
 
         ChatRoomResponse response = toRoomResponse(saved, requesterId, userMap);
 
-        // Broadcast room mới tới từng member được thêm vào
-        toAdd.forEach(userId ->
-                messagingTemplate.convertAndSend(
-                        "/topic/user/" + userId + "/rooms",
-                        response
-                )
-        );
+        toAdd.forEach(userId -> {
+            Map<String, Object> payload = Map.of("type", "NEW_ROOM", "data", response);
+            messagingTemplate.convertAndSendToUser(userId, "/queue/notifications", payload);
+            messagingTemplate.convertAndSend("/topic/user/" + userId + "/notifications", payload);
+        });
 
-        // Broadcast cập nhật room tới các member cũ
         saved.getMemberIds().stream()
                 .filter(id -> !toAdd.contains(id))
-                .forEach(userId ->
-                        messagingTemplate.convertAndSend(
-                                "/topic/user/" + userId + "/rooms",
-                                response
-                        )
-                );
+                .forEach(userId -> {
+                    Map<String, Object> payload = Map.of("type", "ROOM_UPDATED", "data", response);
+                    messagingTemplate.convertAndSendToUser(userId, "/queue/notifications", payload);
+                    messagingTemplate.convertAndSend("/topic/user/" + userId + "/notifications", payload);
+                });
 
         return response;
     }
@@ -83,7 +82,10 @@ public class ChatServiceImpl implements ChatService {
         for (ChatRoom r : rooms) {
             if (r.getMemberIds().contains(userB)
                     && r.getType() == ChatRoomType.PRIVATE) {
-                return toRoomResponse(r, userA, Map.of());
+                Map<String, User> userMap = userRepository.findAllById(r.getMemberIds())
+                        .stream()
+                        .collect(Collectors.toMap(User::getId, u -> u));
+                return toRoomResponse(r, userA, userMap);
             }
         }
 
@@ -94,7 +96,12 @@ public class ChatServiceImpl implements ChatService {
                 .createdAt(LocalDateTime.now())
                 .build();
 
-        return toRoomResponse(chatRoomRepository.save(room), userA, Map.of());
+        ChatRoom saved = chatRoomRepository.save(room);
+        Map<String, User> userMap = userRepository.findAllById(saved.getMemberIds())
+                .stream()
+                .collect(Collectors.toMap(User::getId, u -> u));
+
+        return toRoomResponse(saved, userA, userMap);
     }
 
     // ================= CREATE GROUP =================
@@ -120,15 +127,13 @@ public class ChatServiceImpl implements ChatService {
 
         ChatRoomResponse response = toRoomResponse(saved, creatorId, userMap);
 
-        // ✅ Broadcast tới tất cả member trừ creator (creator đã có qua REST response)
         members.stream()
                 .filter(id -> !id.equals(creatorId))
-                .forEach(userId ->
-                        messagingTemplate.convertAndSend(
-                                "/topic/user/" + userId + "/rooms",
-                                response
-                        )
-                );
+                .forEach(userId -> {
+                    Map<String, Object> payload = Map.of("type", "NEW_ROOM", "data", response);
+                    messagingTemplate.convertAndSendToUser(userId, "/queue/notifications", payload);
+                    messagingTemplate.convertAndSend("/topic/user/" + userId + "/notifications", payload);
+                });
 
         return response;
     }
@@ -138,8 +143,8 @@ public class ChatServiceImpl implements ChatService {
     public MessageResponse sendMessage(String senderId, SendMessageRequest request) {
 
         ChatRoom room = chatRoomRepository.findByRoomId(request.getRoomId());
-        if (room == null) throw new RuntimeException("Room not found");
-        if (!room.getMemberIds().contains(senderId)) throw new RuntimeException("Not in room");
+        if (room == null) throw new AppException(ErrorCode.ROOM_NOT_FOUND);
+        if (!room.getMemberIds().contains(senderId)) throw new AppException(ErrorCode.NOT_IN_ROOM);
 
         Message message = Message.builder()
                 .roomId(request.getRoomId())
@@ -163,7 +168,6 @@ public class ChatServiceImpl implements ChatService {
                         .build()
         );
 
-        // 🔥 QUAN TRỌNG: truyền tempId xuống
         return toResponse(saved, senderId, Map.of(), request.getTempId());
     }
 
@@ -215,17 +219,131 @@ public class ChatServiceImpl implements ChatService {
     public ChatRoomResponse updateRoomName(String roomId, String userId, String newName) {
 
         ChatRoom room = chatRoomRepository.findByRoomId(roomId);
-        if (room == null) throw new RuntimeException("Room not found");
+        if (room == null) throw new AppException(ErrorCode.ROOM_NOT_FOUND);
 
         if (room.getType() == ChatRoomType.PRIVATE)
-            throw new RuntimeException("Cannot rename private chat");
+            throw new AppException(ErrorCode.CANNOT_RENAME_PRIVATE_ROOM);
 
         if (!room.getMemberIds().contains(userId))
-            throw new RuntimeException("Not in room");
+            throw new AppException(ErrorCode.NOT_IN_ROOM);
 
         room.setRoomName(newName);
+        ChatRoom saved = chatRoomRepository.save(room);
 
-        return toRoomResponse(chatRoomRepository.save(room), userId, Map.of());
+        Map<String, User> userMap = userRepository.findAllById(saved.getMemberIds())
+                .stream()
+                .collect(Collectors.toMap(User::getId, u -> u));
+
+        return toRoomResponse(saved, userId, userMap);
+    }
+
+    // ================= UPDATE NICKNAME =================
+    @Override
+    public ChatRoomResponse updateNickname(String roomId, String requesterId, String targetUserId, String nickname) {
+        ChatRoom room = chatRoomRepository.findByRoomId(roomId);
+        if (room == null) throw new AppException(ErrorCode.ROOM_NOT_FOUND);
+
+        if (!room.getMemberIds().contains(requesterId))
+            throw new AppException(ErrorCode.NOT_IN_ROOM);
+
+        if (!room.getMemberIds().contains(targetUserId))
+            throw new AppException(ErrorCode.INVALID_REQUEST);
+
+        if (room.getNicknames() == null) {
+            room.setNicknames(new HashMap<>());
+        }
+
+        if (nickname != null && !nickname.trim().isEmpty()) {
+            room.getNicknames().put(targetUserId, nickname.trim());
+        } else {
+            room.getNicknames().remove(targetUserId);
+        }
+
+        ChatRoom saved = chatRoomRepository.save(room);
+
+        Map<String, User> userMap = userRepository.findAllById(saved.getMemberIds())
+                .stream()
+                .collect(Collectors.toMap(User::getId, u -> u));
+
+        ChatRoomResponse response = toRoomResponse(saved, requesterId, userMap);
+
+        // Notify other room members via WebSocket notifications
+        saved.getMemberIds().stream()
+                .filter(id -> !id.equals(requesterId))
+                .forEach(userId -> {
+                    Map<String, Object> payload = Map.of(
+                            "type", "NICKNAME_UPDATED",
+                            "data", response
+                    );
+                    messagingTemplate.convertAndSend(
+                            "/topic/user/" + userId + "/notifications",
+                            payload
+                    );
+                });
+
+        return response;
+    }
+
+    // ================= RECALL MESSAGE =================
+    @Override
+    public MessageResponse recallMessage(String messageId, String userId) {
+        Message message = messageRepository.findById(messageId)
+                .orElseThrow(() -> new AppException(ErrorCode.MESSAGE_NOT_FOUND));
+
+        if (!message.getSenderId().equals(userId)) {
+            throw new AppException(ErrorCode.NOT_MESSAGE_SENDER);
+        }
+
+        if (message.getCreatedAt() != null) {
+            long hours = java.time.Duration.between(message.getCreatedAt(), LocalDateTime.now()).toHours();
+            if (hours >= 24) {
+                throw new AppException(ErrorCode.MESSAGE_RECALL_EXPIRED);
+            }
+        }
+
+        message.setIsRecalled(true);
+        message.setContent("Tin nhắn đã được thu hồi");
+        Message saved = messageRepository.save(message);
+
+        // Invalidate cached AI summary since dialogue content has changed
+        try {
+            chatSummaryRepository.deleteByRoomId(saved.getRoomId());
+        } catch (Exception ignored) {}
+
+        User user = userRepository.findById(saved.getSenderId()).orElse(null);
+
+        MessageResponse response = MessageResponse.builder()
+                .id(saved.getId())
+                .roomId(saved.getRoomId())
+                .senderId(saved.getSenderId())
+                .senderName(user != null ? user.getFullName() : "Unknown")
+                .senderAvatar(user != null ? user.getAvatar() : null)
+                .content(saved.getContent())
+                .type(saved.getType().name())
+                .isMine(true)
+                .isRecalled(true)
+                .createdAt(saved.getCreatedAt())
+                .build();
+
+        // Broadcast to WebSocket room channel
+        messagingTemplate.convertAndSend("/topic/room/" + saved.getRoomId(), response);
+
+        // Also broadcast notification to room members
+        ChatRoom room = chatRoomRepository.findByRoomId(saved.getRoomId());
+        if (room != null) {
+            room.getMemberIds().forEach(memberId -> {
+                Map<String, Object> notification = Map.of(
+                        "type", "MESSAGE_RECALLED",
+                        "data", response
+                );
+                messagingTemplate.convertAndSend(
+                        "/topic/user/" + memberId + "/notifications",
+                        notification
+                );
+            });
+        }
+
+        return response;
     }
 
     // ================= SEEN =================
@@ -235,24 +353,28 @@ public class ChatServiceImpl implements ChatService {
         List<Message> messages = messageRepository
                 .findByRoomIdOrderByCreatedAtDesc(roomId, PageRequest.of(0, 50));
 
-        List<MessageStatus> batch = new ArrayList<>();
+        if (messages.isEmpty()) return;
 
-        for (Message msg : messages) {
-            if (messageStatusRepository
-                    .findByMessageIdAndUserId(msg.getId(), userId)
-                    .isEmpty()) {
+        List<String> messageIds = messages.stream().map(Message::getId).toList();
+        Set<String> alreadySeenIds = messageStatusRepository
+                .findByMessageIdInAndUserId(messageIds, userId)
+                .stream()
+                .map(MessageStatus::getMessageId)
+                .collect(Collectors.toSet());
 
-                batch.add(
-                        MessageStatus.builder()
-                                .messageId(msg.getId())
-                                .userId(userId)
-                                .isSeen(true)
-                                .build()
-                );
-            }
+        List<MessageStatus> batch = messages.stream()
+                .filter(msg -> !alreadySeenIds.contains(msg.getId()))
+                .map(msg -> MessageStatus.builder()
+                        .messageId(msg.getId())
+                        .userId(userId)
+                        .isSeen(true)
+                        .updatedAt(LocalDateTime.now())
+                        .build())
+                .toList();
+
+        if (!batch.isEmpty()) {
+            messageStatusRepository.saveAll(batch); // ✅ batch insert
         }
-
-        messageStatusRepository.saveAll(batch); // ✅ batch insert
     }
 
     // ================= UNREAD =================
@@ -288,9 +410,12 @@ public class ChatServiceImpl implements ChatService {
         List<ChatMemberResponse> members = room.getMemberIds().stream()
                 .map(id -> {
                     User u = userMap.get(id);
+                    String nickname = room.getNicknames() != null ? room.getNicknames().get(id) : null;
                     return ChatMemberResponse.builder()
                             .id(id)
                             .username(u != null ? u.getUsername() : "Unknown")
+                            .fullName(u != null ? u.getFullName() : "Unknown")
+                            .nickname(nickname)
                             .avatar(u != null ? u.getAvatar() : null)
                             .status(u != null && u.getStatus() != null
                                     ? u.getStatus().name()
@@ -303,13 +428,19 @@ public class ChatServiceImpl implements ChatService {
         if (room.getLastMessageId() != null) {
             last = messageRepository.findById(room.getLastMessageId()).orElse(null);
         }
+        String lastMessageText = null;
+        if (last != null) {
+            lastMessageText = Boolean.TRUE.equals(last.getIsRecalled())
+                    ? "Tin nhắn đã được thu hồi"
+                    : last.getContent();
+        }
 
         return ChatRoomResponse.builder()
                 .roomId(room.getRoomId())
                 .roomName(buildRoomName(room, currentUserId, userMap))
                 .type(room.getType().name())
                 .members(members)
-                .lastMessage(last != null ? last.getContent() : null)
+                .lastMessage(lastMessageText)
                 .lastMessageTime(room.getLastMessageAt())
                 .unreadCount(countUnread(room.getRoomId(), currentUserId))
                 .build();
@@ -323,17 +454,20 @@ public class ChatServiceImpl implements ChatService {
     ) {
 
         User user = userMap.get(message.getSenderId());
+        boolean isRecalled = Boolean.TRUE.equals(message.getIsRecalled());
+        String displayContent = isRecalled ? "Tin nhắn đã được thu hồi" : message.getContent();
 
         return MessageResponse.builder()
                 .id(message.getId())
                 .tempId(tempId)
                 .roomId(message.getRoomId())
                 .senderId(message.getSenderId())
-                .senderName(user != null ? user.getUsername() : "Unknown")
+                .senderName(user != null ? user.getFullName() : "Unknown")
                 .senderAvatar(user != null ? user.getAvatar() : null)
-                .content(message.getContent())
+                .content(displayContent)
                 .type(message.getType().name())
                 .isMine(message.getSenderId().equals(currentUserId))
+                .isRecalled(isRecalled)
                 .createdAt(message.getCreatedAt())
                 .build();
     }

@@ -6,7 +6,9 @@ import com.backend.chat.service.AISummaryService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.messaging.handler.annotation.MessageMapping;
 import org.springframework.messaging.handler.annotation.Payload;
+import org.springframework.messaging.simp.SimpMessageHeaderAccessor;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Controller;
 
 import java.util.Map;
@@ -17,42 +19,38 @@ public class AIWebSocketController {
 
     private final AISummaryService aiSummaryService;
     private final SimpMessagingTemplate messagingTemplate;
-
     @MessageMapping("/chat.summarize")
-    public void summarize(@Payload SummarizeRequest request) {
-
+    public void summarize(@Payload SummarizeRequest request, SimpMessageHeaderAccessor accessor) {
+        String userId = accessor.getUser().getName();
         try {
-            // 🔥 gửi trạng thái loading trước
-            messagingTemplate.convertAndSend(
-                    "/topic/room/" + request.getRoomId() + "/summary",
-                    Map.of(
-                            "status", "LOADING",
-                            "message", "AI đang tóm tắt..."
-                    )
+            messagingTemplate.convertAndSendToUser(
+                    userId,
+                    "/queue/summary",
+                    Map.of("status", "LOADING", "message", "AI đang tóm tắt...")
             );
 
-            // 🧠 gọi AI
-            ChatSummary summary = aiSummaryService
-                    .summarizeRoom(request.getRoomId(), request.getLimit());
+            ChatSummary summary = aiSummaryService.summarizeRoom(
+                    request.getRoomId(),
+                    request.getLimit(),
+                    request.isForceRefresh()
+            );
 
-            // ✅ gửi kết quả
-            messagingTemplate.convertAndSend(
-                    "/topic/room/" + request.getRoomId() + "/summary",
+
+            messagingTemplate.convertAndSendToUser(
+                    userId,
+                    "/queue/summary",
                     Map.of(
                             "status", "DONE",
-                            "data", summary
+                            "data", Map.of("summary", summary != null ? summary.getSummary() : "Không có tóm tắt")
                     )
             );
 
         } catch (Exception e) {
-
-            // ❌ gửi lỗi
-            messagingTemplate.convertAndSend(
-                    "/topic/room/" + request.getRoomId() + "/summary",
-                    Map.of(
-                            "status", "ERROR",
-                            "message", e.getMessage()
-                    )
+            e.printStackTrace();
+            messagingTemplate.convertAndSendToUser(
+                    userId,
+                    "/queue/summary",
+                    Map.of("status", "ERROR", "message", e.getMessage())
             );
         }
     }

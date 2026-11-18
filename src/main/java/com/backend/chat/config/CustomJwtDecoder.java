@@ -1,29 +1,25 @@
 package com.backend.chat.config;
 
 import com.backend.chat.auth.repository.InvalidatedTokenRepository;
-import com.backend.chat.auth.service.AuthenticationService;
-import com.nimbusds.jose.JOSEException;
-import com.nimbusds.jose.JWSVerifier;
-import com.nimbusds.jose.crypto.MACVerifier;
-import com.nimbusds.jwt.SignedJWT;
 import jakarta.annotation.PostConstruct;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Autowired;
+import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
+import org.springframework.security.oauth2.jwt.BadJwtException;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.oauth2.jwt.JwtException;
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 import org.springframework.stereotype.Component;
-import java.nio.charset.StandardCharsets;
+
 import javax.crypto.spec.SecretKeySpec;
-import java.text.ParseException;
-import java.util.Date;
+import java.nio.charset.StandardCharsets;
 
 @Component
+@RequiredArgsConstructor
 public class CustomJwtDecoder implements JwtDecoder {
+
+    private final InvalidatedTokenRepository invalidatedTokenRepository;
 
     @Value("${jwt.signerKey}")
     private String secretKey;
@@ -34,7 +30,7 @@ public class CustomJwtDecoder implements JwtDecoder {
     public void init() {
         SecretKeySpec keySpec = new SecretKeySpec(
                 secretKey.getBytes(StandardCharsets.UTF_8),
-                "HmacSHA512" // ✅ khớp với algorithm trong token
+                "HmacSHA512"
         );
 
         this.jwtDecoder = NimbusJwtDecoder
@@ -45,6 +41,11 @@ public class CustomJwtDecoder implements JwtDecoder {
 
     @Override
     public Jwt decode(String token) throws JwtException {
-        return jwtDecoder.decode(token);
+        Jwt jwt = jwtDecoder.decode(token);
+        String jti = jwt.getId();
+        if (jti != null && invalidatedTokenRepository.existsById(jti)) {
+            throw new BadJwtException("Token has been invalidated/logged out");
+        }
+        return jwt;
     }
 }

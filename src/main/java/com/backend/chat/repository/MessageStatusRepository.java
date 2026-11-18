@@ -13,6 +13,5 @@ public interface MessageStatusRepository extends MongoRepository<MessageStatus, 
 
     Optional<MessageStatus> findByMessageIdAndUserId(String messageId, String userId);
 
-    List<MessageStatus> findByUserIdAndIsSeenFalse(String userId);
     List<MessageStatus> findByMessageIdInAndUserId(List<String> messageIds, String userId);
 }

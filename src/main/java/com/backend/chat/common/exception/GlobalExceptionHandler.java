@@ -47,7 +47,9 @@ public class GlobalExceptionHandler {
             org.springframework.web.bind.MethodArgumentNotValidException ex,
             HttpServletRequest request
     ) {
-        String message = ex.getFieldError().getDefaultMessage();
+        String message = ex.getFieldError() != null && ex.getFieldError().getDefaultMessage() != null
+                ? ex.getFieldError().getDefaultMessage()
+                : "Validation failed for request fields";
 
         return ResponseEntity.badRequest().body(
                 ApiErrorResponse.builder()

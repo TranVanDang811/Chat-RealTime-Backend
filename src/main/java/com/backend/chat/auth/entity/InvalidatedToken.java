@@ -13,7 +13,7 @@ import java.util.Date;
 @NoArgsConstructor
 @AllArgsConstructor
 @FieldDefaults(level = AccessLevel.PRIVATE)
-@Document(collection = "invalidated_tokens") // tên collection trong MongoDB
+@Document(collection = "invalidated_tokens")
 public class InvalidatedToken {
 
     @Id

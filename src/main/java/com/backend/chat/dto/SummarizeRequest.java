@@ -6,4 +6,5 @@ import lombok.Data;
 public class SummarizeRequest {
     private String roomId;
     private int limit = 30;
+    private boolean forceRefresh = false;
 }

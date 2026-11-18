@@ -6,6 +6,7 @@ import com.backend.chat.entity.ChatSummary;
 import com.backend.chat.repository.ChatRoomRepository;
 import com.backend.chat.service.AISummaryService;
 import com.backend.chat.service.ChatService;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.security.core.Authentication;
@@ -13,6 +14,7 @@ import org.springframework.web.bind.annotation.*;
 
 import java.security.Principal;
 import java.util.List;
+import java.util.Map;
 
 @RestController
 @RequestMapping("/chat")
@@ -26,7 +28,7 @@ public class ChatController {
     @PostMapping("/rooms/{roomId}/members")
     public ApiResponse<ChatRoomResponse> addMembers(
             @PathVariable String roomId,
-            @RequestBody AddMembersRequest request,
+            @Valid @RequestBody AddMembersRequest request,
             Authentication auth
     ) {
         return ApiResponse.<ChatRoomResponse>builder()
@@ -36,8 +38,9 @@ public class ChatController {
 
     @PostMapping("/summarize/{roomId}")
     public ChatSummary summarize(@PathVariable String roomId,
-                                 @RequestParam(defaultValue = "30") int limit) {
-        return aiSummaryService.summarizeRoom(roomId, limit);
+                                 @RequestParam(defaultValue = "30") int limit,
+                                 @RequestParam(defaultValue = "false") boolean forceRefresh) {
+        return aiSummaryService.summarizeRoom(roomId, limit, forceRefresh);
     }
 
     // ===== PRIVATE CHAT =====
@@ -54,44 +57,11 @@ public class ChatController {
     // ===== GROUP CHAT =====
     @PostMapping("/group")
     public ApiResponse<ChatRoomResponse> createGroup(
-            @RequestBody CreateRoomRequest request,
+            @Valid @RequestBody CreateRoomRequest request,
             Authentication auth
     ) {
         return ApiResponse.<ChatRoomResponse>builder()
                 .result(chatService.createGroup(request, auth.getName()))
-                .build();
-    }
-
-    // ===== SEND MESSAGE =====
-// ===== SEND MESSAGE =====
-    @PostMapping("/send")
-    public ApiResponse<MessageResponse> send(
-            @RequestBody SendMessageRequest request,
-            Authentication auth
-    ) {
-        MessageResponse res = chatService.sendMessage(auth.getName(), request);
-
-        // Broadcast cho room (người đang xem room nhận message)
-        messagingTemplate.convertAndSend(
-                "/topic/room/" + request.getRoomId(),
-                res
-        );
-
-        // ✅ Broadcast notification cho từng member KHÁC trong room
-        ChatRoom room = chatRoomRepository.findByRoomId(request.getRoomId());
-        if (room != null) {
-            room.getMemberIds().stream()
-                    .filter(memberId -> !memberId.equals(auth.getName()))
-                    .forEach(memberId -> {
-                        messagingTemplate.convertAndSend(
-                                "/topic/user/" + memberId + "/notifications",
-                                res
-                        );
-                    });
-        }
-
-        return ApiResponse.<MessageResponse>builder()
-                .result(res)
                 .build();
     }
     // ===== GET MESSAGES =====
@@ -118,7 +88,7 @@ public class ChatController {
     // ===== UPDATE ROOM NAME =====
     @PutMapping("/room/name")
     public ApiResponse<ChatRoomResponse> updateRoomName(
-            @RequestBody UpdateRoomNameRequest request,
+            @Valid @RequestBody UpdateRoomNameRequest request,
             Principal principal
     ) {
         ChatRoomResponse response = chatService.updateRoomName(
@@ -138,6 +108,30 @@ public class ChatController {
                 .build();
     }
 
+    // ===== UPDATE MEMBER NICKNAME =====
+    @PutMapping("/room/nickname")
+    public ApiResponse<ChatRoomResponse> updateNickname(
+            @Valid @RequestBody UpdateNicknameRequest request,
+            Principal principal
+    ) {
+        ChatRoomResponse response = chatService.updateNickname(
+                request.getRoomId(),
+                principal.getName(),
+                request.getTargetUserId(),
+                request.getNickname()
+        );
+
+        messagingTemplate.convertAndSend(
+                "/topic/room/" + request.getRoomId(),
+                response
+        );
+
+        return ApiResponse.<ChatRoomResponse>builder()
+                .result(response)
+                .message("Nickname updated successfully")
+                .build();
+    }
+
     // ===== SEEN =====
     @PostMapping("/{roomId}/seen")
     public ApiResponse<Void> seen(
@@ -147,5 +141,55 @@ public class ChatController {
         chatService.markAsSeen(roomId, auth.getName());
 
         return ApiResponse.<Void>builder().build();
+    }
+
+    // ===== RECALL MESSAGE =====
+    @PutMapping("/messages/{messageId}/recall")
+    public ApiResponse<MessageResponse> recallMessage(
+            @PathVariable String messageId,
+            Principal principal
+    ) {
+        MessageResponse response = chatService.recallMessage(messageId, principal.getName());
+        return ApiResponse.<MessageResponse>builder()
+                .result(response)
+                .message("Thu hồi tin nhắn thành công")
+                .build();
+    }
+
+    // ===== SEND MESSAGE (REST FALLBACK) =====
+    @PostMapping("/send")
+    public ApiResponse<MessageResponse> sendMessage(
+            @Valid @RequestBody SendMessageRequest request,
+            Authentication auth
+    ) {
+        MessageResponse response = chatService.sendMessage(auth.getName(), request);
+        response.setTempId(request.getTempId());
+
+        messagingTemplate.convertAndSend(
+                "/topic/room/" + request.getRoomId(),
+                response
+        );
+
+        ChatRoom room = chatRoomRepository.findByRoomId(request.getRoomId());
+        if (room != null) {
+            room.getMemberIds().stream()
+                    .filter(memberId -> !memberId.equals(auth.getName()))
+                    .forEach(memberId -> {
+                        Map<String, Object> notification = Map.of("type", "NEW_MESSAGE", "data", response);
+                        messagingTemplate.convertAndSendToUser(
+                                memberId,
+                                "/queue/notifications",
+                                notification
+                        );
+                        messagingTemplate.convertAndSend(
+                                "/topic/user/" + memberId + "/notifications",
+                                notification
+                        );
+                    });
+        }
+
+        return ApiResponse.<MessageResponse>builder()
+                .result(response)
+                .build();
     }
 }

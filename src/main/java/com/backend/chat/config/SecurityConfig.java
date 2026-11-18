@@ -22,17 +22,14 @@ import java.util.Arrays;
 @EnableMethodSecurity
 public class SecurityConfig {
 
-    // ✅ Thêm /ws/** vào đây
     private static final String[] PUBLIC_ENDPOINTS = {
-            "/users",
             "/auth/token",
             "/auth/register",
-            "/auth/introspect",
-            "/auth/logout",
             "/auth/refresh",
-            "/users/forgot-password",
-            "/users/reset-password",
-            "/ws/**"  // ✅ cho phép WebSocket handshake đi qua
+            "/auth/logout",
+            "/ws/**",
+            "/actuator/health",
+            "/actuator/info"
     };
 
     private final CustomJwtDecoder customJwtDecoder;
